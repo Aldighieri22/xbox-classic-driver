@@ -1,0 +1,36 @@
+; WinUSB INF for Original Xbox Controller (VID_045E & PID_0289)
+; Note: On Windows 10/11 x64, installing an unsigned INF directly via pnputil
+; may be blocked unless Test Signing is enabled. Using Zadig (https://zadig.akeo.ie/)
+; is the recommended way to bind WinUSB without disabling Driver Signature Enforcement.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = USBDevice
+ClassGuid   = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider    = %ManufacturerName%
+DriverVer   = 12/26/2026,1.0.0.0
+CatalogFile = xbox_classic_winusb.cat
+
+[Manufacturer]
+%ManufacturerName% = Standard,NTamd64
+
+[Standard.NTamd64]
+%DeviceName% = USB_Install, USB\VID_045E&PID_0289
+
+[USB_Install]
+Include = winusb.inf
+Needs   = WINUSB.NT
+
+[USB_Install.Services]
+Include = winusb.inf
+Needs   = WINUSB.NT.Services
+
+[USB_Install.HW]
+AddReg = Dev_AddReg
+
+[Dev_AddReg]
+HKR,,DeviceInterfaceGUIDs,0x10000,"{9B6C1D4E-4F2A-4D8C-9E3B-1A2B3C4D5E6F}"
+
+[Strings]
+ManufacturerName = "Xbox Classic WinUSB Bridge"
+DeviceName       = "Xbox Classic Controller S (WinUSB)"

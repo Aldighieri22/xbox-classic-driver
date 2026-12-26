@@ -1,0 +1,11 @@
+# Virtual environments & build artifacts
+.venv/
+__pycache__/
+*.o
+*.obj
+
+# Downloaded toolchains, third-party sources, and binaries
+native/toolchain/
+native/deps/
+native/bin/*.exe
+tools/

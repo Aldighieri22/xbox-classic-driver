@@ -1,0 +1,31 @@
+{
+  "device": {
+    "vid": "0x045E",
+    "pid": "0x0289",
+    "poll_timeout_ms": 100
+  },
+  "analog_button_threshold": 32,
+  "deadzone": {
+    "left_stick": 4000,
+    "right_stick": 4000,
+    "left_trigger": 5,
+    "right_trigger": 5
+  },
+  "rumble_enabled": true,
+  "button_mapping": {
+    "dpad_up": "DPAD_UP",
+    "dpad_down": "DPAD_DOWN",
+    "dpad_left": "DPAD_LEFT",
+    "dpad_right": "DPAD_RIGHT",
+    "start": "START",
+    "back": "BACK",
+    "left_thumb": "LEFT_THUMB",
+    "right_thumb": "RIGHT_THUMB",
+    "a": "A",
+    "b": "B",
+    "x": "X",
+    "y": "Y",
+    "white": "LEFT_SHOULDER",
+    "black": "RIGHT_SHOULDER"
+  }
+}
