@@ -16,6 +16,8 @@
 
 #include <ViGEm/Client.h>
 
+#include "xbox_xid_usb.h"
+
 #include <atomic>
 #include <cctype>
 #include <cstdint>
@@ -269,19 +271,12 @@ public:
     ~XboxClassicWinUSB() { Close(); }
 
     bool Connect(uint16_t vid, uint16_t pid, ULONG timeout_ms, bool quiet = false) {
-        GUID iface_guid{};
-        if (!FindDeviceInterfaceGuid(vid, pid, iface_guid)) {
+        std::wstring dev_path;
+        std::wstring detected_id;
+        if (!xbox_xid::FindXboxWinUsbDevice(vid, pid, dev_path, detected_id)) {
             if (!quiet) {
-                std::cerr << "Controle USB (VID=0x" << std::hex << vid
-                          << " PID=0x" << pid << std::dec
-                          << ") nao encontrado ou sem driver WinUSB.\n";
+                std::wcerr << L"Controle Xbox Classico nao encontrado ou sem driver WinUSB.\n";
             }
-            return false;
-        }
-
-        std::wstring dev_path = GetDevicePath(iface_guid, vid, pid);
-        if (dev_path.empty()) {
-            if (!quiet) std::cerr << "Nao foi possivel obter o caminho da interface WinUSB.\n";
             return false;
         }
 
@@ -377,86 +372,6 @@ public:
         }
         pipe_in_ = 0;
         pipe_out_ = 0;
-    }
-
-private:
-    static std::wstring FormatVidPid(uint16_t vid, uint16_t pid) {
-        wchar_t buf[32];
-        std::swprintf(buf, 32, L"VID_%04X&PID_%04X", vid, pid);
-        return buf;
-    }
-
-    static std::wstring ToUpper(std::wstring s) {
-        for (wchar_t& c : s) c = towupper(c);
-        return s;
-    }
-
-    static bool FindDeviceInterfaceGuid(uint16_t vid, uint16_t pid, GUID& out_guid) {
-        HDEVINFO dev_info = SetupDiGetClassDevsW(
-            nullptr, L"USB", nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
-        if (dev_info == INVALID_HANDLE_VALUE) return false;
-
-        std::wstring target = FormatVidPid(vid, pid);
-        SP_DEVINFO_DATA dev_data{};
-        dev_data.cbSize = sizeof(dev_data);
-
-        bool found = false;
-        for (DWORD idx = 0; SetupDiEnumDeviceInfo(dev_info, idx, &dev_data); ++idx) {
-            wchar_t inst_id[512]{};
-            if (!SetupDiGetDeviceInstanceIdW(dev_info, &dev_data, inst_id, 512, nullptr)) {
-                continue;
-            }
-            if (ToUpper(inst_id).find(target) == std::wstring::npos) {
-                continue;
-            }
-            HKEY hkey = SetupDiOpenDevRegKey(
-                dev_info, &dev_data, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ);
-            if (hkey == INVALID_HANDLE_VALUE) continue;
-
-            wchar_t guid_buf[256]{};
-            DWORD size = sizeof(guid_buf);
-            DWORD type = 0;
-            if (RegQueryValueExW(hkey, L"DeviceInterfaceGUIDs", nullptr, &type,
-                                 reinterpret_cast<LPBYTE>(guid_buf), &size) == ERROR_SUCCESS) {
-                if (SUCCEEDED(CLSIDFromString(guid_buf, &out_guid))) {
-                    found = true;
-                }
-            }
-            RegCloseKey(hkey);
-            if (found) break;
-        }
-        SetupDiDestroyDeviceInfoList(dev_info);
-        return found;
-    }
-
-    static std::wstring GetDevicePath(const GUID& guid, uint16_t vid, uint16_t pid) {
-        HDEVINFO dev_info = SetupDiGetClassDevsW(
-            &guid, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
-        if (dev_info == INVALID_HANDLE_VALUE) return {};
-
-        std::wstring target = FormatVidPid(vid, pid);
-        SP_DEVICE_INTERFACE_DATA iface_data{};
-        iface_data.cbSize = sizeof(iface_data);
-
-        std::wstring result;
-        for (DWORD idx = 0;
-             SetupDiEnumDeviceInterfaces(dev_info, nullptr, &guid, idx, &iface_data); ++idx) {
-            DWORD req_size = 0;
-            SetupDiGetDeviceInterfaceDetailW(dev_info, &iface_data, nullptr, 0, &req_size, nullptr);
-            if (req_size == 0) continue;
-
-            std::vector<uint8_t> detail_buf(req_size);
-            auto* detail = reinterpret_cast<PSP_DEVICE_INTERFACE_DETAIL_DATA_W>(detail_buf.data());
-            detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
-            if (SetupDiGetDeviceInterfaceDetailW(dev_info, &iface_data, detail, req_size, nullptr, nullptr)) {
-                if (ToUpper(detail->DevicePath).find(target) != std::wstring::npos) {
-                    result = detail->DevicePath;
-                    break;
-                }
-            }
-        }
-        SetupDiDestroyDeviceInfoList(dev_info);
-        return result;
     }
 
     HANDLE dev_handle_ = INVALID_HANDLE_VALUE;
@@ -715,7 +630,7 @@ void ShowAboutDialog(HWND hwnd) {
     MessageBoxW(
         hwnd,
         L"Xbox Classic Controller Driver\n"
-        L"Vers\u00E3o 1.1 - Dezembro 2026\n\n"
+        L"Vers\u00E3o 1.2 - Dezembro 2026\n\n"
         L"Criado Por Tales Aldighieri Moraes by Antigravity\n"
         L"Contato: aldighieri@ymail.com",
         L"Sobre - Xbox Classic Driver",

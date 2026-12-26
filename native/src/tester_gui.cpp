@@ -16,6 +16,8 @@
 #include <setupapi.h>
 #include <winusb.h>
 
+#include "xbox_xid_usb.h"
+
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -260,74 +262,11 @@ bool SaveConfig(const std::string& path, const AppConfig& cfg) {
     return out.good();
 }
 
-std::wstring ToUpperW(std::wstring s) {
-    for (wchar_t& c : s) c = towupper(c);
-    return s;
-}
-
-bool FindDeviceInterfaceGuid(uint16_t vid, uint16_t pid, GUID& out_guid) {
-    HDEVINFO dev_info = SetupDiGetClassDevsW(nullptr, L"USB", nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
-    if (dev_info == INVALID_HANDLE_VALUE) return false;
-
-    wchar_t target[32];
-    std::swprintf(target, 32, L"VID_%04X&PID_%04X", vid, pid);
-    SP_DEVINFO_DATA dev_data{};
-    dev_data.cbSize = sizeof(dev_data);
-
-    bool found = false;
-    for (DWORD idx = 0; SetupDiEnumDeviceInfo(dev_info, idx, &dev_data); ++idx) {
-        wchar_t inst_id[512]{};
-        if (!SetupDiGetDeviceInstanceIdW(dev_info, &dev_data, inst_id, 512, nullptr)) continue;
-        if (ToUpperW(inst_id).find(target) == std::wstring::npos) continue;
-
-        HKEY hkey = SetupDiOpenDevRegKey(dev_info, &dev_data, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ);
-        if (hkey == INVALID_HANDLE_VALUE) continue;
-
-        wchar_t guid_buf[256]{};
-        DWORD size = sizeof(guid_buf);
-        if (RegQueryValueExW(hkey, L"DeviceInterfaceGUIDs", nullptr, nullptr,
-                             reinterpret_cast<LPBYTE>(guid_buf), &size) == ERROR_SUCCESS) {
-            if (SUCCEEDED(CLSIDFromString(guid_buf, &out_guid))) found = true;
-        }
-        RegCloseKey(hkey);
-        if (found) break;
-    }
-    SetupDiDestroyDeviceInfoList(dev_info);
-    return found;
-}
-
-std::wstring GetDevicePath(const GUID& guid, uint16_t vid, uint16_t pid) {
-    HDEVINFO dev_info = SetupDiGetClassDevsW(&guid, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
-    if (dev_info == INVALID_HANDLE_VALUE) return {};
-
-    wchar_t target[32];
-    std::swprintf(target, 32, L"VID_%04X&PID_%04X", vid, pid);
-    SP_DEVICE_INTERFACE_DATA iface_data{};
-    iface_data.cbSize = sizeof(iface_data);
-
-    std::wstring result;
-    for (DWORD idx = 0; SetupDiEnumDeviceInterfaces(dev_info, nullptr, &guid, idx, &iface_data); ++idx) {
-        DWORD req_size = 0;
-        SetupDiGetDeviceInterfaceDetailW(dev_info, &iface_data, nullptr, 0, &req_size, nullptr);
-        if (req_size == 0) continue;
-        std::vector<uint8_t> buf(req_size);
-        auto* detail = reinterpret_cast<PSP_DEVICE_INTERFACE_DETAIL_DATA_W>(buf.data());
-        detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
-        if (SetupDiGetDeviceInterfaceDetailW(dev_info, &iface_data, detail, req_size, nullptr, nullptr)) {
-            if (ToUpperW(detail->DevicePath).find(target) != std::wstring::npos) {
-                result = detail->DevicePath;
-                break;
-            }
-        }
-    }
-    SetupDiDestroyDeviceInfoList(dev_info);
-    return result;
-}
-
 void UsbPollingThread() {
     while (g_running) {
-        GUID guid{};
-        if (!FindDeviceInterfaceGuid(g_config.vid, g_config.pid, guid)) {
+        std::wstring path;
+        std::wstring detected_id;
+        if (!xbox_xid::FindXboxWinUsbDevice(g_config.vid, g_config.pid, path, detected_id)) {
             {
                 std::lock_guard<std::mutex> lk(g_state_mutex);
                 g_state.connected = false;
@@ -338,7 +277,6 @@ void UsbPollingThread() {
             continue;
         }
 
-        std::wstring path = GetDevicePath(guid, g_config.vid, g_config.pid);
         HANDLE hdev = path.empty() ? INVALID_HANDLE_VALUE : CreateFileW(
             path.c_str(), GENERIC_WRITE | GENERIC_READ, FILE_SHARE_WRITE | FILE_SHARE_READ,
             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED, nullptr);
@@ -400,7 +338,7 @@ void UsbPollingThread() {
         {
             std::lock_guard<std::mutex> lk(g_state_mutex);
             g_state.connected = true;
-            g_state.status_text = L"Conectado: Xbox Classic Controller (VID_045E & PID_0289)";
+            g_state.status_text = L"Conectado: Xbox Classic Controller (" + detected_id + L")";
         }
         InvalidateControllerCanvas();
 

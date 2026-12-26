@@ -1,6 +1,6 @@
 # Xbox Classic Controller Driver (Windows 10/11)
 
-Driver nativo em **C++** (WinUSB + ViGEmBus) para utilizar o controle de **Xbox Clássico** (`USB\VID_045E&PID_0289`) no Windows 10/11 como um controle **Xbox 360 (XInput)** nativo, com suporte a vibração (rumble), testador visual, ajuste de deadzone e remapeamento de botões — **sem precisar desativar a assinatura de drivers do Windows**.
+Driver nativo em **C++** (WinUSB + ViGEmBus) para utilizar controles de **Xbox Clássico** (todos os modelos oficiais Microsoft `VID_045E&PID_0202/0285/0287/0288/0289` e controles compatíveis via classe USB `0x58/0x42`) no Windows 10/11 como um controle **Xbox 360 (XInput)** nativo, com suporte a vibração (rumble), testador visual, ajuste de deadzone e remapeamento de botões — **sem precisar desativar a assinatura de drivers do Windows**.
 
 ## Recursos
 - **`instalador_driver.exe`**: Instalador gráfico único e offline (já embute o **ViGEmBus** e vincula o **WinUSB** automaticamente via `libwdi PKI`, sem precisar usar o Zadig).
@@ -26,7 +26,7 @@ Driver nativo em **C++** (WinUSB + ViGEmBus) para utilizar o controle de **Xbox 
 ## Autor e Contato
 - **Criado por:** Tales Aldighieri Moraes (com auxílio do Antigravity)
 - **Contato:** aldighieri@ymail.com
-- **Versão:** 1.1 (Dezembro 2026)
+- **Versão:** 1.2 (Dezembro 2026)
 
 ## Licenças
 - Código próprio: [MIT License](LICENSE)
