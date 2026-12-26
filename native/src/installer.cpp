@@ -102,13 +102,27 @@ bool ExtractResourceToFile(int res_id, const fs::path& out_path) {
 }
 
 bool IsViGEmBusInstalled() {
-    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
-    if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"ViGEmBus", SERVICE_QUERY_STATUS);
-    bool installed = (svc != nullptr);
-    if (svc) CloseServiceHandle(svc);
-    CloseServiceHandle(scm);
-    return installed;
+    HDEVINFO dev_info = SetupDiGetClassDevsW(
+        nullptr, L"ROOT", nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT);
+    if (dev_info == INVALID_HANDLE_VALUE) return false;
+
+    SP_DEVINFO_DATA dev_data{};
+    dev_data.cbSize = sizeof(dev_data);
+    bool found = false;
+
+    for (DWORD i = 0; SetupDiEnumDeviceInfo(dev_info, i, &dev_data); ++i) {
+        wchar_t svc[128]{};
+        if (SetupDiGetDeviceRegistryPropertyW(
+                dev_info, &dev_data, SPDRP_SERVICE, nullptr,
+                reinterpret_cast<PBYTE>(svc), sizeof(svc), nullptr)) {
+            if (_wcsicmp(svc, L"vigembus") == 0) {
+                found = true;
+                break;
+            }
+        }
+    }
+    SetupDiDestroyDeviceInfoList(dev_info);
+    return found;
 }
 
 bool CheckControllerWinUSB(bool& device_present, bool& has_winusb) {
