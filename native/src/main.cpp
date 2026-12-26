@@ -715,7 +715,7 @@ void ShowAboutDialog(HWND hwnd) {
     MessageBoxW(
         hwnd,
         L"Xbox Classic Controller Driver\n"
-        L"Vers\u00E3o 1.0 - Dezembro 2026\n\n"
+        L"Vers\u00E3o 1.1 - Dezembro 2026\n\n"
         L"Criado Por Tales Aldighieri Moraes by Antigravity\n"
         L"Contato: aldighieri@ymail.com",
         L"Sobre - Xbox Classic Driver",

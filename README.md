@@ -26,7 +26,7 @@ Driver nativo em **C++** (WinUSB + ViGEmBus) para utilizar o controle de **Xbox 
 ## Autor e Contato
 - **Criado por:** Tales Aldighieri Moraes (com auxílio do Antigravity)
 - **Contato:** aldighieri@ymail.com
-- **Versão:** 1.0 (Dezembro 2026)
+- **Versão:** 1.1 (Dezembro 2026)
 
 ## Licenças
 - Código próprio: [MIT License](LICENSE)
