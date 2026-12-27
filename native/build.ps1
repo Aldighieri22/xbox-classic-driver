@@ -39,7 +39,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Remove-Item $tstRes -Force -ErrorAction SilentlyContinue
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "[*] Compilando instalador_driver.exe (GUI + tudo embutido)..." -ForegroundColor Cyan
+Write-Host "[*] Compilando driver_setup.exe (GUI + tudo embutido)..." -ForegroundColor Cyan
 $resObj = Join-Path $env:TEMP "installer_res.o"
 $pkiObj = Join-Path $env:TEMP "pki.o"
 $logObj = Join-Path $env:TEMP "logging.o"
@@ -49,9 +49,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & gcc -O2 -I"$compatDir" -I"$wdiDir" -c (Join-Path $wdiDir "logging.c") -o $logObj
 & g++ -std=c++17 -O2 -mwindows -static -static-libgcc -static-libstdc++ `
     (Join-Path $root "src\installer.cpp") $resObj $pkiObj $logObj `
-    -o (Join-Path $binDir "instalador_driver.exe") `
+    -o (Join-Path $binDir "driver_setup.exe") `
     -lsetupapi -lnewdev -lshell32 -ladvapi32 -lcrypt32 -lwintrust -lcomctl32 -lole32 -luuid
 Remove-Item $resObj, $pkiObj, $logObj -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $binDir "instalador_driver.exe") -Force -ErrorAction SilentlyContinue
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Copy-Item (Join-Path $root "..\config.json") (Join-Path $binDir "config.json") -Force

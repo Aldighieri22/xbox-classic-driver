@@ -51,6 +51,8 @@ constexpr UINT IDM_AUTOSTART = 1003;
 constexpr UINT IDM_ABOUT = 1004;
 constexpr UINT IDM_DONATE = 1005;
 constexpr UINT IDM_EXIT = 1006;
+constexpr UINT IDM_LANG_PT = 1007;
+constexpr UINT IDM_LANG_EN = 1008;
 
 constexpr const wchar_t* kRunRegKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr const wchar_t* kRunValueName = L"XboxClassicDriver";
@@ -444,6 +446,7 @@ enum class DriverState { Paused, WaitingUSB, Active, VigemError };
 
 std::atomic<bool> g_app_running{true};
 std::atomic<bool> g_driver_enabled{true};
+std::atomic<bool> g_lang_en{false};
 std::atomic<DriverState> g_driver_state{DriverState::WaitingUSB};
 std::string g_config_path = "config.json";
 fs::path g_exe_dir;
@@ -452,14 +455,67 @@ NOTIFYICONDATAW g_nid{};
 std::thread g_worker_thread;
 std::mutex g_worker_ctrl_mutex;
 
+inline const wchar_t* Tr(const wchar_t* pt, const wchar_t* en) {
+    return g_lang_en.load() ? en : pt;
+}
+
+void LoadLanguageFromConfig(const std::string& path) {
+    std::ifstream f(path);
+    if (!f.is_open()) return;
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    std::string val;
+    if (ExtractJsonString(ss.str(), "language", val)) {
+        g_lang_en = (val == "en" || val == "EN");
+    }
+}
+
+void SaveLanguageToConfig(const std::string& path, bool english) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) return;
+    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+
+    const std::string lang_val = english ? "\"en\"" : "\"pt\"";
+    size_t pos = content.find("\"language\"");
+    if (pos != std::string::npos) {
+        size_t q1 = content.find('"', content.find(':', pos) + 1);
+        size_t q2 = (q1 != std::string::npos) ? content.find('"', q1 + 1) : std::string::npos;
+        if (q1 != std::string::npos && q2 != std::string::npos) {
+            content.replace(q1, q2 - q1 + 1, lang_val);
+        }
+    } else {
+        size_t brace = content.find('{');
+        if (brace != std::string::npos) {
+            content.insert(brace + 1, "\n  \"language\": " + lang_val + ",");
+        }
+    }
+
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (out.is_open()) {
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    }
+}
+
 void UpdateTrayTooltip() {
     if (!g_tray_hwnd) return;
     const wchar_t* tip = L"Xbox Classic Driver";
     switch (g_driver_state.load()) {
-        case DriverState::Paused:     tip = L"Xbox Classic Driver - Pausado"; break;
-        case DriverState::WaitingUSB: tip = L"Xbox Classic Driver - Aguardando controle USB..."; break;
-        case DriverState::Active:     tip = L"Xbox Classic Driver - Ativo (Xbox 360)"; break;
-        case DriverState::VigemError: tip = L"Xbox Classic Driver - Erro no ViGEmBus"; break;
+        case DriverState::Paused:
+            tip = Tr(L"Xbox Classic Driver - Pausado", L"Xbox Classic Driver - Paused");
+            break;
+        case DriverState::WaitingUSB:
+            tip = Tr(L"Xbox Classic Driver - Aguardando controle USB...",
+                     L"Xbox Classic Driver - Waiting for USB controller...");
+            break;
+        case DriverState::Active:
+            tip = Tr(L"Xbox Classic Driver - Ativo (Xbox 360)",
+                     L"Xbox Classic Driver - Active (Xbox 360)");
+            break;
+        case DriverState::VigemError:
+            tip = Tr(L"Xbox Classic Driver - Erro no ViGEmBus",
+                     L"Xbox Classic Driver - ViGEmBus Error");
+            break;
     }
     std::wcsncpy(g_nid.szTip, tip, ARRAYSIZE(g_nid.szTip) - 1);
     g_nid.szTip[ARRAYSIZE(g_nid.szTip) - 1] = L'\0';
@@ -596,7 +652,8 @@ void LaunchTesterPaused() {
     fs::path tester_path = g_exe_dir / "xbox_classic_tester.exe";
     if (!fs::exists(tester_path)) {
         MessageBoxW(nullptr,
-                    L"Arquivo 'xbox_classic_tester.exe' nao encontrado na mesma pasta.",
+                    Tr(L"Arquivo 'xbox_classic_tester.exe' nao encontrado na mesma pasta.",
+                       L"File 'xbox_classic_tester.exe' not found in the same folder."),
                     L"Xbox Classic Driver", MB_OK | MB_ICONWARNING);
         if (was_enabled) g_driver_enabled = true;
         return;
@@ -629,11 +686,15 @@ void LaunchTesterPaused() {
 void ShowAboutDialog(HWND hwnd) {
     MessageBoxW(
         hwnd,
-        L"Xbox Classic Controller Driver\n"
-        L"Vers\u00E3o 1.2 - Dezembro 2026\n\n"
-        L"Criado Por Tales Aldighieri Moraes by Antigravity\n"
-        L"Contato: aldighieri@ymail.com",
-        L"Sobre - Xbox Classic Driver",
+        Tr(L"Xbox Classic Controller Driver\n"
+           L"Vers\u00E3o 1.3 - Dezembro 2026\n\n"
+           L"Criado Por Tales Aldighieri Moraes by Antigravity\n"
+           L"Contato: aldighieri@ymail.com",
+           L"Xbox Classic Controller Driver\n"
+           L"Version 1.3 - December 2026\n\n"
+           L"Created by Tales Aldighieri Moraes by Antigravity\n"
+           L"Contact: aldighieri@ymail.com"),
+        Tr(L"Sobre - Xbox Classic Driver", L"About - Xbox Classic Driver"),
         MB_OK | MB_ICONINFORMATION);
 }
 
@@ -641,15 +702,27 @@ void ShowTrayMenu(HWND hwnd) {
     HMENU menu = CreatePopupMenu();
     bool enabled = g_driver_enabled.load();
     bool autostart = IsAutoStartEnabled();
-    AppendMenuW(menu, MF_STRING, IDM_TOGGLE, enabled ? L"Pausar Driver" : L"Iniciar Driver");
-    AppendMenuW(menu, MF_STRING, IDM_TESTER, L"Testar Controle");
+    bool is_en = g_lang_en.load();
+
+    AppendMenuW(menu, MF_STRING, IDM_TOGGLE,
+                enabled ? Tr(L"Pausar Driver", L"Pause Driver")
+                        : Tr(L"Iniciar Driver", L"Start Driver"));
+    AppendMenuW(menu, MF_STRING, IDM_TESTER, Tr(L"Testar Controle", L"Test Controller"));
     AppendMenuW(menu, MF_STRING | (autostart ? MF_CHECKED : MF_UNCHECKED),
-                IDM_AUTOSTART, L"Iniciar com o Windows");
+                IDM_AUTOSTART, Tr(L"Iniciar com o Windows", L"Start with Windows"));
+
+    HMENU lang_menu = CreatePopupMenu();
+    AppendMenuW(lang_menu, MF_STRING | (!is_en ? MF_CHECKED : MF_UNCHECKED),
+                IDM_LANG_PT, L"Portugu\u00EAs");
+    AppendMenuW(lang_menu, MF_STRING | (is_en ? MF_CHECKED : MF_UNCHECKED),
+                IDM_LANG_EN, L"English");
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(lang_menu), L"Language");
+
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, IDM_ABOUT, L"Sobre");
+    AppendMenuW(menu, MF_STRING, IDM_ABOUT, Tr(L"Sobre", L"About"));
     AppendMenuW(menu, MF_STRING, IDM_DONATE, L"Donate (PayPal)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, IDM_EXIT, L"Sair");
+    AppendMenuW(menu, MF_STRING, IDM_EXIT, Tr(L"Sair", L"Exit"));
 
     POINT pt{};
     GetCursorPos(&pt);
@@ -683,6 +756,16 @@ LRESULT CALLBACK TrayWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     break;
                 case IDM_AUTOSTART:
                     SetAutoStartEnabled(!IsAutoStartEnabled());
+                    break;
+                case IDM_LANG_PT:
+                    g_lang_en = false;
+                    SaveLanguageToConfig(g_config_path, false);
+                    UpdateTrayTooltip();
+                    break;
+                case IDM_LANG_EN:
+                    g_lang_en = true;
+                    SaveLanguageToConfig(g_config_path, true);
+                    UpdateTrayTooltip();
                     break;
                 case IDM_ABOUT:
                     ShowAboutDialog(hwnd);
@@ -726,7 +809,8 @@ int RunTrayApp(HINSTANCE hInstance) {
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     g_nid.uCallbackMessage = WM_TRAYICON;
     g_nid.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(1));
-    std::wcscpy(g_nid.szTip, L"Xbox Classic Driver - Iniciando...");
+    std::wcscpy(g_nid.szTip, Tr(L"Xbox Classic Driver - Iniciando...",
+                                L"Xbox Classic Driver - Starting..."));
     Shell_NotifyIconW(NIM_ADD, &g_nid);
 
     g_worker_thread = std::thread(DriverWorkerLoop);
@@ -763,6 +847,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
     g_exe_dir = fs::path(exe_path).parent_path();
     g_config_path = (g_exe_dir / "config.json").string();
+    LoadLanguageFromConfig(g_config_path);
 
     bool monitor = false;
     bool raw = false;

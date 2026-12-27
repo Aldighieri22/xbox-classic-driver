@@ -3,7 +3,7 @@
 Driver nativo em **C++** (WinUSB + ViGEmBus) para utilizar controles de **Xbox Clássico** (todos os modelos oficiais Microsoft `VID_045E&PID_0202/0285/0287/0288/0289` e controles compatíveis via classe USB `0x58/0x42`) no Windows 10/11 como um controle **Xbox 360 (XInput)** nativo, com suporte a vibração (rumble), testador visual, ajuste de deadzone e remapeamento de botões — **sem precisar desativar a assinatura de drivers do Windows**.
 
 ## Recursos
-- **`instalador_driver.exe`**: Instalador gráfico único e offline (já embute o **ViGEmBus** e vincula o **WinUSB** automaticamente via `libwdi PKI`, sem precisar usar o Zadig).
+- **`driver_setup.exe`**: Instalador gráfico único e offline (já embute o **ViGEmBus** e vincula o **WinUSB** automaticamente via `libwdi PKI`, sem precisar usar o Zadig, com seletor instantâneo Português/English).
 - **`xbox_classic_driver.exe`**: Roda discretamente na bandeja do sistema (**systray**) com reconexão automática USB, menu para **Iniciar/Pausar**, **Testar Controle**, **Iniciar com o Windows**, **Sobre** e **Donate**.
 - **`xbox_classic_tester.exe`**: Testador visual estilo `joy.cpl` com desenho do controle Xbox Clássico:
   - Acende todos os botões (`A`, `B`, `X`, `Y`, `White`, `Black`, `Start`, `Back`, `D-Pad`, `L3`, `R3`) e exibe leituras de `LT`/`RT` e analógicos.
@@ -12,7 +12,7 @@ Driver nativo em **C++** (WinUSB + ViGEmBus) para utilizar controles de **Xbox C
   - Remapeamento de botões salvo em `config.json`.
 
 ## Instalação (Usuário Final)
-1. Baixe o `instalador_driver.exe` na aba **Releases**.
+1. Baixe o `driver_setup.exe` na aba **Releases**.
 2. Execute como Administrador, escolha a pasta de instalação e clique em **Instalar**.
 3. Clique em **Finalizar** para iniciar o driver na bandeja do sistema.
 
@@ -26,7 +26,7 @@ Driver nativo em **C++** (WinUSB + ViGEmBus) para utilizar controles de **Xbox C
 ## Autor e Contato
 - **Criado por:** Tales Aldighieri Moraes (com auxílio do Antigravity)
 - **Contato:** aldighieri@ymail.com
-- **Versão:** 1.2 (Dezembro 2026)
+- **Versão:** 1.3 (Dezembro 2026)
 
 ## Licenças
 - Código próprio: [MIT License](LICENSE)

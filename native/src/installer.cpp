@@ -61,15 +61,19 @@ constexpr int kIdProgress = 1005;
 constexpr int kIdStatusLbl = 1006;
 constexpr int kIdActionBtn = 1007;
 constexpr int kIdCancelBtn = 1008;
+constexpr int kIdEnglishChk = 1009;
 
 constexpr UINT WM_INSTALL_PROGRESS = WM_APP + 10;
 constexpr UINT WM_INSTALL_DONE = WM_APP + 11;
 
 HWND g_hwnd = nullptr;
+HWND g_title_lbl = nullptr;
+HWND g_sub_lbl = nullptr;
 HWND g_path_edit = nullptr;
 HWND g_browse_btn = nullptr;
 HWND g_autostart_chk = nullptr;
 HWND g_shortcut_chk = nullptr;
+HWND g_english_chk = nullptr;
 HWND g_progress = nullptr;
 HWND g_status_lbl = nullptr;
 HWND g_action_btn = nullptr;
@@ -78,8 +82,13 @@ HFONT g_font = nullptr;
 HFONT g_title_font = nullptr;
 
 std::atomic<bool> g_installing{false};
+std::atomic<bool> g_lang_en{false};
 bool g_install_finished = false;
 fs::path g_installed_dir;
+
+inline const wchar_t* Tr(const wchar_t* pt, const wchar_t* en) {
+    return g_lang_en.load() ? en : pt;
+}
 
 void PostStatus(int percent, const wchar_t* msg) {
     if (!g_hwnd) return;
@@ -327,15 +336,69 @@ void CreateDesktopShortcut(const fs::path& target_exe, const fs::path& work_dir)
     }
 }
 
+void SetLanguageInConfig(const fs::path& cfg_path, bool english) {
+    std::ifstream in(cfg_path, std::ios::binary);
+    if (!in.is_open()) return;
+    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+
+    const std::string lang_val = english ? "\"en\"" : "\"pt\"";
+    size_t pos = content.find("\"language\"");
+    if (pos != std::string::npos) {
+        size_t q1 = content.find('"', content.find(':', pos) + 1);
+        size_t q2 = (q1 != std::string::npos) ? content.find('"', q1 + 1) : std::string::npos;
+        if (q1 != std::string::npos && q2 != std::string::npos) {
+            content.replace(q1, q2 - q1 + 1, lang_val);
+        }
+    } else {
+        size_t brace = content.find('{');
+        if (brace != std::string::npos) {
+            content.insert(brace + 1, "\n  \"language\": " + lang_val + ",");
+        }
+    }
+
+    std::ofstream out(cfg_path, std::ios::binary | std::ios::trunc);
+    if (out.is_open()) {
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    }
+}
+
+void ApplyInstallerLanguage() {
+    if (!g_hwnd) return;
+    SetWindowTextW(g_hwnd, Tr(L"Instalador - Xbox Classic Controller Driver",
+                              L"Setup - Xbox Classic Controller Driver"));
+    SetWindowTextW(g_title_lbl, Tr(L"Xbox Classic Controller Driver - Instalacao",
+                                   L"Xbox Classic Controller Driver - Setup"));
+    SetWindowTextW(g_sub_lbl, Tr(L"Pasta de instalacao:", L"Install location:"));
+    SetWindowTextW(g_browse_btn, Tr(L"Procurar...", L"Browse..."));
+    SetWindowTextW(g_autostart_chk, Tr(L"Iniciar automaticamente com o Windows",
+                                       L"Start automatically with Windows"));
+    SetWindowTextW(g_shortcut_chk, Tr(L"Criar atalho na Area de Trabalho",
+                                      L"Create Desktop shortcut"));
+    SetWindowTextW(g_cancel_btn, Tr(L"Cancelar", L"Cancel"));
+    if (g_install_finished) {
+        SetWindowTextW(g_action_btn, Tr(L"Finalizar", L"Finish"));
+        SetWindowTextW(g_status_lbl, Tr(
+            L"Tudo instalado corretamente! Clique em Finalizar para iniciar no systray.",
+            L"Everything installed successfully! Click Finish to start in the systray."));
+    } else if (!g_installing) {
+        SetWindowTextW(g_action_btn, Tr(L"Instalar", L"Install"));
+        SetWindowTextW(g_status_lbl, Tr(L"Pronto para instalar os arquivos e drivers.",
+                                        L"Ready to install files and drivers."));
+    }
+}
+
 void RunInstallWorker(fs::path install_dir, bool autostart, bool create_shortcut) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
-    PostStatus(15, L"Copiando arquivos para a pasta de instalacao...");
+    PostStatus(15, Tr(L"Copiando arquivos para a pasta de instalacao...",
+                      L"Copying files to installation folder..."));
     std::error_code ec;
     fs::create_directories(install_dir, ec);
     if (ec) {
         PostMessageW(g_hwnd, WM_INSTALL_DONE, FALSE,
-                     reinterpret_cast<LPARAM>(_wcsdup(L"Erro ao criar a pasta de instalacao.")));
+                     reinterpret_cast<LPARAM>(_wcsdup(Tr(L"Erro ao criar a pasta de instalacao.",
+                                                         L"Failed to create installation folder."))));
         CoUninitialize();
         return;
     }
@@ -347,25 +410,32 @@ void RunInstallWorker(fs::path install_dir, bool autostart, bool create_shortcut
     if (!ExtractResourceToFile(IDR_DRIVER_EXE, drv_path) ||
         !ExtractResourceToFile(IDR_TESTER_EXE, tst_path)) {
         PostMessageW(g_hwnd, WM_INSTALL_DONE, FALSE,
-                     reinterpret_cast<LPARAM>(_wcsdup(L"Erro ao extrair executaveis (feche o driver se estiver aberto).")));
+                     reinterpret_cast<LPARAM>(_wcsdup(Tr(
+                         L"Erro ao extrair executaveis (feche o driver se estiver aberto).",
+                         L"Failed to extract executables (close the driver if running)."))));
         CoUninitialize();
         return;
     }
     if (!fs::exists(cfg_path)) {
         ExtractResourceToFile(IDR_CONFIG_JSON, cfg_path);
     }
+    SetLanguageInConfig(cfg_path, g_lang_en.load());
 
-    PostStatus(45, L"Verificando/Instalando ViGEmBus...");
+    PostStatus(45, Tr(L"Verificando/Instalando ViGEmBus...",
+                      L"Checking/Installing ViGEmBus..."));
     if (!IsViGEmBusInstalled()) {
         if (!InstallViGEmBus()) {
             PostMessageW(g_hwnd, WM_INSTALL_DONE, FALSE,
-                         reinterpret_cast<LPARAM>(_wcsdup(L"Falha ao instalar o driver ViGEmBus.")));
+                         reinterpret_cast<LPARAM>(_wcsdup(Tr(
+                             L"Falha ao instalar o driver ViGEmBus.",
+                             L"Failed to install ViGEmBus driver."))));
             CoUninitialize();
             return;
         }
     }
 
-    PostStatus(75, L"Verificando controle USB e vinculando WinUSB...");
+    PostStatus(75, Tr(L"Verificando controle USB e vinculando WinUSB...",
+                      L"Checking USB controller and binding WinUSB..."));
     bool dev_present = false;
     bool has_winusb = false;
     std::string detected_hw_id;
@@ -373,13 +443,16 @@ void RunInstallWorker(fs::path install_dir, bool autostart, bool create_shortcut
     if (dev_present && !has_winusb) {
         if (!InstallWinUsbWithLibwdi(detected_hw_id)) {
             PostMessageW(g_hwnd, WM_INSTALL_DONE, FALSE,
-                         reinterpret_cast<LPARAM>(_wcsdup(L"Falha ao vincular o driver WinUSB ao controle.")));
+                         reinterpret_cast<LPARAM>(_wcsdup(Tr(
+                             L"Falha ao vincular o driver WinUSB ao controle.",
+                             L"Failed to bind WinUSB driver to controller."))));
             CoUninitialize();
             return;
         }
     }
 
-    PostStatus(90, L"Configurando atalhos e inicializacao...");
+    PostStatus(90, Tr(L"Configurando atalhos e inicializacao...",
+                      L"Configuring shortcuts and startup..."));
     SetAutoStart(drv_path, autostart);
     if (create_shortcut) {
         CreateDesktopShortcut(drv_path, install_dir);
@@ -387,8 +460,10 @@ void RunInstallWorker(fs::path install_dir, bool autostart, bool create_shortcut
 
     g_installed_dir = install_dir;
     const wchar_t* ok_msg = dev_present
-        ? L"Tudo instalado corretamente! Clique em Finalizar para iniciar no systray."
-        : L"Arquivos e ViGEmBus instalados! Conecte o controle USB e clique em Finalizar.";
+        ? Tr(L"Tudo instalado corretamente! Clique em Finalizar para iniciar no systray.",
+             L"Everything installed successfully! Click Finish to start in the systray.")
+        : Tr(L"Arquivos e ViGEmBus instalados! Conecte o controle USB e clique em Finalizar.",
+             L"Files and ViGEmBus installed! Plug in your USB controller and click Finish.");
 
     PostStatus(100, ok_msg);
     PostMessageW(g_hwnd, WM_INSTALL_DONE, TRUE, reinterpret_cast<LPARAM>(_wcsdup(ok_msg)));
@@ -421,13 +496,19 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
-            HWND title = CreateWindowW(L"STATIC", L"Xbox Classic Controller Driver - Instalacao",
-                                       WS_CHILD | WS_VISIBLE, 22, 18, 480, 28, hwnd, nullptr, nullptr, nullptr);
-            SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(g_title_font), TRUE);
+            g_title_lbl = CreateWindowW(L"STATIC", L"Xbox Classic Controller Driver - Instalacao",
+                                       WS_CHILD | WS_VISIBLE, 22, 18, 410, 28, hwnd, nullptr, nullptr, nullptr);
+            SendMessageW(g_title_lbl, WM_SETFONT, reinterpret_cast<WPARAM>(g_title_font), TRUE);
 
-            HWND sub = CreateWindowW(L"STATIC", L"Pasta de instalacao:",
+            g_english_chk = CreateWindowW(L"BUTTON", L"English",
+                                          WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
+                                          440, 20, 76, 22, hwnd,
+                                          reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdEnglishChk)), nullptr, nullptr);
+            SendMessageW(g_english_chk, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
+
+            g_sub_lbl = CreateWindowW(L"STATIC", L"Pasta de instalacao:",
                                      WS_CHILD | WS_VISIBLE, 22, 62, 200, 20, hwnd, nullptr, nullptr, nullptr);
-            SendMessageW(sub, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
+            SendMessageW(g_sub_lbl, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
 
             wchar_t prog_files[MAX_PATH]{};
             GetEnvironmentVariableW(L"ProgramFiles", prog_files, MAX_PATH);
@@ -487,7 +568,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_COMMAND: {
             int id = LOWORD(wp);
-            if (id == kIdBrowseBtn && !g_installing) {
+            if (id == kIdEnglishChk) {
+                g_lang_en = (SendMessageW(g_english_chk, BM_GETCHECK, 0, 0) == BST_CHECKED);
+                ApplyInstallerLanguage();
+            } else if (id == kIdBrowseBtn && !g_installing) {
                 BrowseFolder(hwnd);
             } else if (id == kIdCancelBtn && !g_installing) {
                 PostQuitMessage(0);
@@ -535,13 +619,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == TRUE) {
                 g_install_finished = true;
                 if (text) SetWindowTextW(g_status_lbl, text);
-                SetWindowTextW(g_action_btn, L"Finalizar");
+                SetWindowTextW(g_action_btn, Tr(L"Finalizar", L"Finish"));
                 EnableWindow(g_action_btn, TRUE);
                 ShowWindow(g_cancel_btn, SW_HIDE);
             } else {
                 if (text) {
                     SetWindowTextW(g_status_lbl, text);
-                    MessageBoxW(hwnd, text, L"Erro na Instalacao", MB_OK | MB_ICONERROR);
+                    MessageBoxW(hwnd, text, Tr(L"Erro na Instalacao", L"Installation Error"), MB_OK | MB_ICONERROR);
                 }
                 EnableWindow(g_path_edit, TRUE);
                 EnableWindow(g_browse_btn, TRUE);

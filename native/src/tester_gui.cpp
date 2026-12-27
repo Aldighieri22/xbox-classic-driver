@@ -55,25 +55,26 @@ constexpr int kIdComboBase = 3000;
 
 struct MappingEntry {
     const char* src_key;
-    const wchar_t* label;
+    const wchar_t* label_pt;
+    const wchar_t* label_en;
     const char* default_target;
 };
 
 const MappingEntry kMappings[] = {
-    {"a",          L"A",            "A"},
-    {"b",          L"B",            "B"},
-    {"x",          L"X",            "X"},
-    {"y",          L"Y",            "Y"},
-    {"black",      L"Black",        "RIGHT_SHOULDER"},
-    {"white",      L"White",        "LEFT_SHOULDER"},
-    {"start",      L"Start",        "START"},
-    {"back",       L"Back",         "BACK"},
-    {"left_thumb", L"L3 (Anal. E)", "LEFT_THUMB"},
-    {"right_thumb",L"R3 (Anal. D)", "RIGHT_THUMB"},
-    {"dpad_up",    L"D-Pad Cima",   "DPAD_UP"},
-    {"dpad_down",  L"D-Pad Baixo",  "DPAD_DOWN"},
-    {"dpad_left",  L"D-Pad Esq",    "DPAD_LEFT"},
-    {"dpad_right", L"D-Pad Dir",    "DPAD_RIGHT"},
+    {"a",          L"A",            L"A",            "A"},
+    {"b",          L"B",            L"B",            "B"},
+    {"x",          L"X",            L"X",            "X"},
+    {"y",          L"Y",            L"Y",            "Y"},
+    {"black",      L"Black",        L"Black",        "RIGHT_SHOULDER"},
+    {"white",      L"White",        L"White",        "LEFT_SHOULDER"},
+    {"start",      L"Start",        L"Start",        "START"},
+    {"back",       L"Back",         L"Back",         "BACK"},
+    {"left_thumb", L"L3 (Anal. E)", L"L3 (Left St.)", "LEFT_THUMB"},
+    {"right_thumb",L"R3 (Anal. D)", L"R3 (Right St.)","RIGHT_THUMB"},
+    {"dpad_up",    L"D-Pad Cima",   L"D-Pad Up",     "DPAD_UP"},
+    {"dpad_down",  L"D-Pad Baixo",  L"D-Pad Down",   "DPAD_DOWN"},
+    {"dpad_left",  L"D-Pad Esq",    L"D-Pad Left",   "DPAD_LEFT"},
+    {"dpad_right", L"D-Pad Dir",    L"D-Pad Right",  "DPAD_RIGHT"},
 };
 
 const wchar_t* kTargetOptions[] = {
@@ -96,6 +97,7 @@ struct ControllerState {
 };
 
 struct AppConfig {
+    bool lang_en = false;
     uint16_t vid = kDefaultVid;
     uint16_t pid = kDefaultPid;
     int poll_timeout_ms = 50;
@@ -123,6 +125,10 @@ HWND g_dz_right_slider = nullptr;
 HWND g_dz_left_lbl = nullptr;
 HWND g_dz_right_lbl = nullptr;
 HFONT g_ui_font = nullptr;
+
+inline const wchar_t* Tr(const wchar_t* pt, const wchar_t* en) {
+    return g_config.lang_en ? en : pt;
+}
 
 int DeadzoneToPercent(int dz) {
     int pct = static_cast<int>(std::lround(static_cast<double>(dz) * 100.0 / 32767.0));
@@ -211,6 +217,7 @@ AppConfig LoadConfig(const std::string& path) {
 
     std::string s;
     int v = 0;
+    if (ExtractJsonString(json, "language", s)) cfg.lang_en = (s == "en" || s == "EN");
     if (ExtractJsonString(json, "vid", s)) cfg.vid = static_cast<uint16_t>(std::strtoul(s.c_str(), nullptr, 0));
     if (ExtractJsonString(json, "pid", s)) cfg.pid = static_cast<uint16_t>(std::strtoul(s.c_str(), nullptr, 0));
     if (ExtractJsonInt(json, "poll_timeout_ms", v)) cfg.poll_timeout_ms = v;
@@ -236,6 +243,7 @@ bool SaveConfig(const std::string& path, const AppConfig& cfg) {
     std::snprintf(pid_buf, sizeof(pid_buf), "0x%04X", cfg.pid);
 
     out << "{\n"
+        << "  \"language\": \"" << (cfg.lang_en ? "en" : "pt") << "\",\n"
         << "  \"device\": {\n"
         << "    \"vid\": \"" << vid_buf << "\",\n"
         << "    \"pid\": \"" << pid_buf << "\",\n"
@@ -270,7 +278,9 @@ void UsbPollingThread() {
             {
                 std::lock_guard<std::mutex> lk(g_state_mutex);
                 g_state.connected = false;
-                g_state.status_text = L"Controle nao encontrado (conecte na USB ou rode instalador_driver.exe)";
+                g_state.status_text = Tr(
+                    L"Controle nao encontrado (conecte na USB ou rode driver_setup.exe)",
+                    L"Controller not found (plug in USB or run driver_setup.exe)");
             }
             InvalidateControllerCanvas();
             Sleep(500);
@@ -285,7 +295,9 @@ void UsbPollingThread() {
             {
                 std::lock_guard<std::mutex> lk(g_state_mutex);
                 g_state.connected = false;
-                g_state.status_text = L"Porta USB ocupada (feche o xbox_classic_driver.exe para testar)";
+                g_state.status_text = Tr(
+                    L"Porta USB ocupada (feche o xbox_classic_driver.exe para testar)",
+                    L"USB port busy (close xbox_classic_driver.exe to test)");
             }
             InvalidateControllerCanvas();
             Sleep(500);
@@ -338,7 +350,8 @@ void UsbPollingThread() {
         {
             std::lock_guard<std::mutex> lk(g_state_mutex);
             g_state.connected = true;
-            g_state.status_text = L"Conectado: Xbox Classic Controller (" + detected_id + L")";
+            g_state.status_text = std::wstring(Tr(L"Conectado: ", L"Connected: ")) +
+                                  L"Xbox Classic Controller (" + detected_id + L")";
         }
         InvalidateControllerCanvas();
 
@@ -584,11 +597,11 @@ void PopulateComboSelections() {
     if (g_dz_right_slider) SendMessageW(g_dz_right_slider, TBM_SETPOS, TRUE, r_pct);
     wchar_t buf[32];
     if (g_dz_left_lbl) {
-        std::swprintf(buf, 32, L"DZ Esq: %2d%%", l_pct);
+        std::swprintf(buf, 32, Tr(L"DZ Esq: %2d%%", L"DZ Left: %2d%%"), l_pct);
         SetWindowTextW(g_dz_left_lbl, buf);
     }
     if (g_dz_right_lbl) {
-        std::swprintf(buf, 32, L"DZ Dir: %2d%%", r_pct);
+        std::swprintf(buf, 32, Tr(L"DZ Dir: %2d%%", L"DZ Right: %2d%%"), r_pct);
         SetWindowTextW(g_dz_right_lbl, buf);
     }
 }
@@ -598,7 +611,9 @@ void CreateRemapControls(HWND hwnd) {
                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
-    HWND header = CreateWindowW(L"STATIC", L"Mapeamento para Xbox 360 (config.json):",
+    HWND header = CreateWindowW(L"STATIC",
+                                Tr(L"Mapeamento para Xbox 360 (config.json):",
+                                   L"Xbox 360 Mapping (config.json):"),
                                 WS_CHILD | WS_VISIBLE, 645, 18, 310, 22, hwnd, nullptr, nullptr, nullptr);
     SendMessageW(header, WM_SETFONT, reinterpret_cast<WPARAM>(g_ui_font), TRUE);
 
@@ -607,7 +622,9 @@ void CreateRemapControls(HWND hwnd) {
 
     for (size_t i = 0; i < n; ++i) {
         int y = 48 + static_cast<int>(i) * 32;
-        HWND lbl = CreateWindowW(L"STATIC", kMappings[i].label, WS_CHILD | WS_VISIBLE,
+        HWND lbl = CreateWindowW(L"STATIC",
+                                 g_config.lang_en ? kMappings[i].label_en : kMappings[i].label_pt,
+                                 WS_CHILD | WS_VISIBLE,
                                  645, y + 3, 105, 22, hwnd, nullptr, nullptr, nullptr);
         SendMessageW(lbl, WM_SETFONT, reinterpret_cast<WPARAM>(g_ui_font), TRUE);
 
@@ -647,12 +664,12 @@ void CreateRemapControls(HWND hwnd) {
 
     PopulateComboSelections();
 
-    HWND reset_btn = CreateWindowW(L"BUTTON", L"Restaurar Padrao",
+    HWND reset_btn = CreateWindowW(L"BUTTON", Tr(L"Restaurar Padrao", L"Restore Defaults"),
                                    WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                    645, 580, 145, 34, hwnd,
                                    reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdResetBtn)),
                                    nullptr, nullptr);
-    HWND save_btn = CreateWindowW(L"BUTTON", L"Salvar config.json",
+    HWND save_btn = CreateWindowW(L"BUTTON", Tr(L"Salvar config.json", L"Save config.json"),
                                   WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
                                   805, 580, 150, 34, hwnd,
                                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdSaveBtn)),
@@ -660,17 +677,17 @@ void CreateRemapControls(HWND hwnd) {
     SendMessageW(reset_btn, WM_SETFONT, reinterpret_cast<WPARAM>(g_ui_font), TRUE);
     SendMessageW(save_btn, WM_SETFONT, reinterpret_cast<WPARAM>(g_ui_font), TRUE);
 
-    HWND rumble_l_btn = CreateWindowW(L"BUTTON", L"Vibrar Esq (Forte)",
+    HWND rumble_l_btn = CreateWindowW(L"BUTTON", Tr(L"Vibrar Esq (Forte)", L"Vibrate Left (Strong)"),
                                       WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                       45, 580, 165, 34, hwnd,
                                       reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdRumbleLeftBtn)),
                                       nullptr, nullptr);
-    HWND rumble_r_btn = CreateWindowW(L"BUTTON", L"Vibrar Dir (Leve)",
+    HWND rumble_r_btn = CreateWindowW(L"BUTTON", Tr(L"Vibrar Dir (Leve)", L"Vibrate Right (Light)"),
                                       WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                       225, 580, 165, 34, hwnd,
                                       reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdRumbleRightBtn)),
                                       nullptr, nullptr);
-    HWND rumble_b_btn = CreateWindowW(L"BUTTON", L"Vibrar Ambos",
+    HWND rumble_b_btn = CreateWindowW(L"BUTTON", Tr(L"Vibrar Ambos", L"Vibrate Both"),
                                       WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                       405, 580, 165, 34, hwnd,
                                       reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdRumbleBothBtn)),
@@ -692,14 +709,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int pct = static_cast<int>(SendMessageW(g_dz_left_slider, TBM_GETPOS, 0, 0));
                 g_config.dz_left_stick = PercentToDeadzone(pct);
                 wchar_t buf[32];
-                std::swprintf(buf, 32, L"DZ Esq: %2d%%", pct);
+                std::swprintf(buf, 32, Tr(L"DZ Esq: %2d%%", L"DZ Left: %2d%%"), pct);
                 SetWindowTextW(g_dz_left_lbl, buf);
                 InvalidateControllerCanvas();
             } else if (slider == g_dz_right_slider) {
                 int pct = static_cast<int>(SendMessageW(g_dz_right_slider, TBM_GETPOS, 0, 0));
                 g_config.dz_right_stick = PercentToDeadzone(pct);
                 wchar_t buf[32];
-                std::swprintf(buf, 32, L"DZ Dir: %2d%%", pct);
+                std::swprintf(buf, 32, Tr(L"DZ Dir: %2d%%", L"DZ Right: %2d%%"), pct);
                 SetWindowTextW(g_dz_right_lbl, buf);
                 InvalidateControllerCanvas();
             }
@@ -715,10 +732,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (id == kIdRumbleBothBtn) {
                 PulseRumbleAsync(255, 255);
             } else if (id == kIdResetBtn) {
+                bool cur_lang = g_config.lang_en;
                 g_config = DefaultConfig();
+                g_config.lang_en = cur_lang;
                 PopulateComboSelections();
                 InvalidateControllerCanvas();
-                MessageBoxW(hwnd, L"Mapeamento padrao restaurado. Clique em 'Salvar config.json' para gravar.",
+                MessageBoxW(hwnd,
+                            Tr(L"Mapeamento padrao restaurado. Clique em 'Salvar config.json' para gravar.",
+                               L"Default mapping restored. Click 'Save config.json' to save."),
                             L"Xbox Classic Tester", MB_OK | MB_ICONINFORMATION);
             } else if (id == kIdSaveBtn) {
                 constexpr size_t n = sizeof(kMappings) / sizeof(kMappings[0]);
@@ -730,10 +751,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                 }
                 if (SaveConfig(g_config_path, g_config)) {
-                    MessageBoxW(hwnd, L"Mapeamento salvo em config.json!\nReinicie o xbox_classic_driver.exe para aplicar.",
+                    MessageBoxW(hwnd,
+                                Tr(L"Mapeamento salvo em config.json!\nFeche o testador para o driver aplicar.",
+                                   L"Mapping saved to config.json!\nClose the tester for the driver to apply."),
                                 L"Xbox Classic Tester", MB_OK | MB_ICONINFORMATION);
                 } else {
-                    MessageBoxW(hwnd, L"Erro ao salvar config.json.", L"Erro", MB_OK | MB_ICONERROR);
+                    MessageBoxW(hwnd,
+                                Tr(L"Erro ao salvar config.json.", L"Failed to save config.json."),
+                                Tr(L"Erro", L"Error"), MB_OK | MB_ICONERROR);
                 }
             }
             return 0;
@@ -802,6 +827,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
     GdiplusStartup(&gdi_token, &gdi_input, nullptr);
 
     g_config = LoadConfig(g_config_path);
+    g_state.status_text = Tr(
+        L"Procurando controle USB (Xbox Classico)...",
+        L"Searching for USB controller (Xbox Classic)...");
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
